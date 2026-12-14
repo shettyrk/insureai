@@ -40,7 +40,7 @@ jobs:
         working-directory: backend
       - run: npm ci --legacy-peer-deps && npm test
         working-directory: frontend
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ vars.DEPLOY_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
