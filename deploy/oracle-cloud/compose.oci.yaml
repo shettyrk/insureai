@@ -1,0 +1,56 @@
+services:
+  migrate:
+    image: ${API_IMAGE:?Release manifest required}
+    user: "999:999"
+    entrypoint: ["/bin/sh", "-ec"]
+    command: ['export DATABASE_PASSWORD="$$(cat /secrets/MIGRATION_PASSWORD)"; exec sh /app/start.sh --migrate-only']
+    environment:
+      DATABASE_URL: jdbc:postgresql://db:5432/insureai
+      DATABASE_USER: insureai_owner
+    volumes: !override [secrets:/secrets:ro]
+  db:
+    restart: unless-stopped
+  redis:
+    restart: unless-stopped
+  rabbit:
+    restart: unless-stopped
+  scanner:
+    restart: unless-stopped
+  backend:
+    image: ${API_IMAGE:?Release manifest required}
+    build: !reset null
+    restart: unless-stopped
+    environment:
+      BOOTSTRAP_EMAIL: ${BOOTSTRAP_EMAIL?Set initial administrator email or leave explicitly empty after onboarding}
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+      DEV_UNSCANNED: "false"
+  frontend:
+    image: ${PORTAL_IMAGE:?Release manifest required}
+    build: !reset null
+    restart: unless-stopped
+    ports: !reset []
+    networks: [default, edge]
+    volumes:
+      - ./deploy/oracle-cloud/trusted-edge.conf:/etc/nginx/conf.d/trusted-edge.conf:ro
+  edge:
+    image: caddy:2.10.2-alpine
+    restart: unless-stopped
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?Set public DNS name}
+      ACME_EMAIL: ${ACME_EMAIL:?Set certificate contact email}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./deploy/oracle-cloud/Caddyfile:/etc/caddy/Caddyfile:ro
+      - /var/lib/insureai-deploy/public:/srv/release:ro
+      - certificates:/data
+      - caddy_config:/config
+    networks:
+      edge:
+        ipv4_address: 172.30.42.2
+networks:
+  edge:
+    ipam:
+      config: [{subnet: 172.30.42.0/28}]
+volumes:
+  certificates: {}
+  caddy_config: {}

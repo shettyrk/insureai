@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.sh text eol=lf
+*.pdf binary
+*.png binary
+frontend/vendor/** linguist-vendored
+docs/openapi.json linguist-generated

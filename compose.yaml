@@ -1,0 +1,91 @@
+name: insureai
+services:
+  init:
+    image: alpine:3.21.3
+    user: "0"
+    entrypoint: ["sh","/init.sh"]
+    environment:
+      JWT_KEY: ${JWT_KEY:-}
+      DATA_KEY: ${DATA_KEY:-}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:-}
+      MIGRATION_PASSWORD: ${MIGRATION_PASSWORD:-}
+      BROKER_PASSWORD: ${BROKER_PASSWORD:-}
+      BOOTSTRAP_PASSWORD: ${BOOTSTRAP_PASSWORD:-}
+    volumes: [secrets:/secrets, runtime:/runtime, "./deploy/init-secrets.sh:/init.sh:ro"]
+  db:
+    image: pgvector/pgvector:0.8.1-pg16
+    depends_on: {init: {condition: service_completed_successfully}}
+    environment: {POSTGRES_DB: insureai, POSTGRES_USER: insureai_owner, POSTGRES_PASSWORD_FILE: /secrets/MIGRATION_PASSWORD}
+    volumes: [postgres:/var/lib/postgresql/data, secrets:/secrets:ro, "./deploy/database.sh:/docker-entrypoint-initdb.d/10-runtime.sh:ro"]
+    healthcheck: {test: ["CMD-SHELL","pg_isready -U insureai_owner -d insureai"], interval: 5s, timeout: 5s, retries: 20}
+  migrate:
+    image: flyway/flyway:10.10.0
+    user: root
+    depends_on: {db: {condition: service_healthy}}
+    volumes: [secrets:/secrets:ro, "./backend/src/main/resources/db:/sql:ro"]
+    entrypoint: ["/bin/sh","-ec"]
+    command: ['export FLYWAY_PASSWORD="$$(cat /secrets/MIGRATION_PASSWORD)"; exec /flyway/flyway -url=jdbc:postgresql://db:5432/insureai -user=insureai_owner -locations=filesystem:/sql/migration,filesystem:/sql/vendor/postgresql migrate']
+  redis:
+    image: redis:7.4.2-alpine
+    healthcheck: {test: ["CMD","redis-cli","ping"], interval: 5s, timeout: 3s, retries: 20}
+  rabbit:
+    image: rabbitmq:4.1.0-management
+    depends_on: {init: {condition: service_completed_successfully}}
+    volumes: [broker:/var/lib/rabbitmq, secrets:/secrets:ro]
+    entrypoint: ["/bin/sh","-ec"]
+    command: ['export RABBITMQ_DEFAULT_USER=insureai RABBITMQ_DEFAULT_PASS="$$(cat /secrets/BROKER_PASSWORD)"; exec docker-entrypoint.sh rabbitmq-server']
+    healthcheck: {test: ["CMD","rabbitmq-diagnostics","-q","ping"], interval: 10s, timeout: 5s, retries: 20}
+  queues:
+    image: curlimages/curl:8.12.1
+    user: root
+    depends_on: {rabbit: {condition: service_healthy}}
+    volumes: [secrets:/secrets:ro, "./deploy/queues.sh:/queues.sh:ro"]
+    entrypoint: ["sh","/queues.sh"]
+  scanner:
+    image: clamav/clamav:1.4.3
+    volumes: [signatures:/var/lib/clamav]
+  backend:
+    build: ./backend
+    depends_on: {migrate: {condition: service_completed_successfully}, redis: {condition: service_healthy}, queues: {condition: service_completed_successfully}}
+    volumes: [runtime:/run/insureai:ro]
+    environment:
+      DATABASE_URL: jdbc:postgresql://db:5432/insureai
+      SPRING_APPLICATION_JSON: ${INSURER_PARTNERS_JSON:-{}}
+      DATABASE_USER: insureai_runtime
+      SPRING_FLYWAY_ENABLED: "false"
+      BOOTSTRAP_EMAIL: ${BOOTSTRAP_EMAIL:-admin@insureai.local}
+      SPRING_DATA_REDIS_HOST: redis
+      REDIS_RATE_LIMIT: "true"
+      BROKER_HTTP_URL: http://rabbit:15672
+      BROKER_USER: insureai
+      CLAMAV_HOST: scanner
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+      TWILIO_FROM: ${TWILIO_FROM:-}
+      TWILIO_VERIFY_SERVICE: ${TWILIO_VERIFY_SERVICE:-}
+      MAIL_FROM: ${MAIL_FROM:-insureai@localhost}
+      SPRING_MAIL_HOST: ${SPRING_MAIL_HOST:-}
+      SPRING_MAIL_PORT: ${SPRING_MAIL_PORT:-587}
+      SPRING_MAIL_USERNAME: ${SPRING_MAIL_USERNAME:-}
+      SPRING_MAIL_PASSWORD: ${SPRING_MAIL_PASSWORD:-}
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE: "true"
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_CONNECTIONTIMEOUT: "5000"
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_TIMEOUT: "10000"
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-small}
+      AI_BASE_URL: ${AI_BASE_URL:-https://api.openai.com/v1}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-gpt-4o-mini}
+      VECTOR_SEARCH: ${VECTOR_SEARCH:-false}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-}
+      S3_BUCKET: ${S3_BUCKET:-insureai-private}
+    healthcheck: {test: ["CMD","curl","-fsS","http://localhost:8080/actuator/health/liveness"], interval: 8s, timeout: 5s, retries: 20}
+  frontend:
+    build: ./frontend
+    ports: ["127.0.0.1:${PORT:-8088}:8080"]
+    depends_on: {backend: {condition: service_healthy}}
+volumes: {postgres: {}, secrets: {}, runtime: {}, signatures: {}, broker: {}}

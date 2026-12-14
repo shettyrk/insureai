@@ -1,0 +1,10 @@
+{
+  "name": "recharts",
+  "version": "2.15.2",
+  "license": "MIT",
+  "main": "Recharts.js",
+  "peerDependencies": {
+    "react": "^18.0.0",
+    "prop-types": "^15.8.1"
+  }
+}

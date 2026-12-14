@@ -1,0 +1,10 @@
+[Unit]
+Description=Pull and apply the promoted InsureAI release
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+[Service]
+Type=oneshot
+ExecStart=/opt/insureai/deploy/oracle-cloud/release.sh poll
+TimeoutStartSec=35min
+UMask=0077

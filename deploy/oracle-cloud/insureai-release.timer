@@ -1,0 +1,8 @@
+[Unit]
+Description=Check the InsureAI production release channel
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=2min
+Unit=insureai-release.service
+[Install]
+WantedBy=timers.target

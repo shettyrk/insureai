@@ -1,0 +1,19 @@
+{
+    email {$ACME_EMAIL}
+}
+{$SITE_DOMAIN} {
+    header Strict-Transport-Security "max-age=31536000"
+    handle /__release {
+        header Cache-Control "no-store"
+        root * /srv/release
+        rewrite * /commit
+        file_server
+    }
+    @internal path /actuator/* /swagger-ui* /v3/api-docs*
+    handle @internal {
+        respond 404
+    }
+    handle {
+        reverse_proxy frontend:8080
+    }
+}
