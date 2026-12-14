@@ -4,7 +4,7 @@ COPY pom.xml .
 COPY src src
 COPY build-runtime.sh .
 RUN sh build-runtime.sh
-FROM eclipse-temurin:21-jre-jammy
+FROM eclipse-temurin:25-jre-jammy
 RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils tesseract-ocr curl && rm -rf /var/lib/apt/lists/* && useradd --system --uid 10001 --create-home insureai
 WORKDIR /app
 COPY --from=build /src/target/runtime/ /app/
