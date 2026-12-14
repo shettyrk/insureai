@@ -44,7 +44,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Publish Java API
         id: api
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: backend
           platforms: linux/amd64
@@ -52,7 +52,7 @@ jobs:
           tags: ${{ env.PREFIX }}-api:${{ env.RELEASE_SHA }}
       - name: Publish portal
         id: portal
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: frontend
           platforms: linux/amd64
