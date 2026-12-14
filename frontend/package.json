@@ -22,7 +22,7 @@
     "react-router-dom": "7.18.6",
     "recharts": "file:vendor/recharts",
     "tailwind-merge": "3.2.0",
-    "zod": "3.25.76"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/react": "18.3.31",
