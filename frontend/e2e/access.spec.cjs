@@ -6,7 +6,8 @@ test("platform onboarding and customer registration through the portal", async (
 }) => {
   const base = "http://localhost:8088",
     workspace = "e2e-" + Date.now();
-  const password = execFileSync(
+  // CI passes the bootstrap password in; locally it is read from the running stack.
+  const password = process.env.E2E_BOOTSTRAP_PASSWORD || execFileSync(
     "docker",
     [
       "compose",

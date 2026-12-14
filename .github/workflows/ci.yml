@@ -78,25 +78,34 @@ jobs:
     name: End-to-end (Compose + Playwright)
     needs: [backend, frontend, config]
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 30
+    env:
+      PLAYWRIGHT_IMAGE: mcr.microsoft.com/playwright:v1.56.1-noble
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: {node-version: '${{ env.NODE_VERSION }}'}
+      - name: Generate a per-run admin password
+        run: |
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          echo "BOOTSTRAP_PASSWORD=$password" >> "$GITHUB_ENV"
       - name: Start the stack
         run: docker compose up -d --build --wait --wait-timeout 420
       - name: Smoke test health and API description
         run: |
           curl --fail -sS http://localhost:8088/actuator/health/liveness
           curl --fail -sS http://localhost:8088/v3/api-docs -o "$RUNNER_TEMP/insureai-openapi.json"
-      - name: Install Playwright
-        run: |
-          npm install --prefix "$RUNNER_TEMP/browser" @playwright/test@1.56.1
-          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
       - name: Run browser scenario
+        timeout-minutes: 10
         run: |
-          cp frontend/e2e/*.cjs "$RUNNER_TEMP/browser/"
-          cd "$RUNNER_TEMP/browser" && ./node_modules/.bin/playwright test --workers=1
+          mkdir -p "$RUNNER_TEMP/e2e"
+          docker run --rm --network host --ipc host \
+            -e CI=true -e E2E_BOOTSTRAP_PASSWORD="$BOOTSTRAP_PASSWORD" \
+            -v "$PWD/frontend/e2e:/spec:ro" -v "$RUNNER_TEMP/e2e:/results" \
+            "$PLAYWRIGHT_IMAGE" sh -ec '
+              mkdir /work && cd /work && cp /spec/*.cjs .
+              npm init -y > /dev/null
+              npm install --no-save --no-audit --no-fund @playwright/test@1.56.1
+              npx playwright test --workers=1 --output=/results'
       - name: Collect service logs
         if: failure()
         run: docker compose logs --no-color > "$RUNNER_TEMP/compose.log"
@@ -107,7 +116,7 @@ jobs:
           name: e2e-diagnostics
           path: |
             ${{ runner.temp }}/compose.log
-            ${{ runner.temp }}/browser/test-results/
+            ${{ runner.temp }}/e2e/
           retention-days: 7
       - name: Stop the stack
         if: always()
